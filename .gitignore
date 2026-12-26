@@ -1,0 +1,25 @@
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+.env.*
+!.env.example
+.pytest_cache/
+*.log
+.DS_Store
+.idea/
+.vscode/
+# Salidas generadas por la herramienta (83 MB en la copia local)
+projects/
+data/
+*.db
+*.sqlite
+
+node_modules/
+*.pem
+*.key
+*serviceAccount*.json
+*adminsdk*.json
+local.properties
+.claude/

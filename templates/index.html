@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoForge</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1c1f24;--muted:#5f6b7a;--border:#d9dee5;--accent:#2457d6;--accent-t:#fff;
+--ok:#1b7f3b;--err:#b3261e;--warn:#9a6700;--code:#f0f2f5}
+@media (prefers-color-scheme:dark){:root{--bg:#14171b;--card:#1d2127;--text:#e8eaed;--muted:#9aa5b3;--border:#323943;
+--accent:#6b95ff;--accent-t:#0d1117;--ok:#5fd07f;--err:#ff8a80;--warn:#e3b341;--code:#161a1f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--card)}
+header h1{font-size:1.1rem;margin:0;flex:1}
+.layout{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 53px)}
+aside{border-right:1px solid var(--border);padding:12px;background:var(--card)}
+aside ul{list-style:none;margin:10px 0 0;padding:0}
+aside li{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:6px}
+aside li:hover{background:var(--code)}aside li.sel{background:var(--accent);color:var(--accent-t)}
+main{padding:16px;min-width:0}
+button{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--accent);color:var(--accent-t);border-color:var(--accent);font-weight:600}
+button.danger{color:var(--err)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar h2{margin:0;font-size:1.25rem;flex:1;min-width:140px}
+.chip{padding:2px 10px;border-radius:99px;font-size:.8rem;border:1px solid var(--border);color:var(--muted)}
+.chip.run{color:var(--accent);border-color:var(--accent)}.chip.ok{color:var(--ok);border-color:var(--ok)}
+.chip.bad{color:var(--err);border-color:var(--err)}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--border);margin-bottom:14px}
+.tab{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 12px}
+.tab[aria-selected=true]{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
+textarea,input,select{width:100%;font:inherit;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text)}
+textarea{font-family:ui-monospace,Consolas,monospace;font-size:13px;resize:vertical}
+pre{background:var(--code);padding:10px;border-radius:8px;overflow:auto;font-size:12.5px;margin:6px 0;white-space:pre-wrap;word-break:break-word}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px}
+.hint{color:var(--muted);font-size:.88rem;margin:4px 0 8px}
+.err{color:var(--err)}.okc{color:var(--ok)}
+.split{display:grid;grid-template-columns:220px 1fr;gap:12px}
+.flist button{display:block;width:100%;text-align:left;margin-bottom:4px;font-size:.88rem}
+.flist button.sel{border-color:var(--accent);color:var(--accent)}
+details{border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--card)}
+summary{padding:7px 10px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+details>div{padding:0 10px 8px}
+.badge{font-size:.72rem;padding:1px 7px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+.add{color:var(--ok)}.del{color:var(--err)}
+dialog{border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);max-width:520px;width:92%}
+dialog label{display:block;margin:10px 0 3px;font-weight:600;font-size:.9rem}
+@media (max-width:760px){.layout{grid-template-columns:1fr}aside{border-right:none;border-bottom:1px solid var(--border)}.split{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>AutoForge <span class="hint" style="font-weight:400">— proyectos con agentes locales que se corrigen solos</span></h1>
+  <span id="conn" class="chip">modelo: ?</span>
+  <button id="btn-settings">Ajustes</button>
+</header>
+<div class="layout">
+  <aside>
+    <button id="btn-new" class="primary" style="width:100%">+ Nuevo proyecto</button>
+    <ul id="plist"></ul>
+  </aside>
+  <main id="main"><p class="hint">Creá un proyecto o elegí uno de la izquierda.</p></main>
+</div>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0">Ajustes</h3>
+  <div id="set-fields"></div>
+  <p id="set-msg" class="hint"></p>
+  <div class="bar"><button id="set-test">Probar conexión</button><span style="flex:1"></span>
+    <button id="set-cancel">Cerrar</button><button id="set-save" class="primary">Guardar</button></div>
+</dialog>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+async function api(path, method = 'GET', body) {
+  const r = await fetch('/api' + path, {method, headers: {'Content-Type': 'application/json'},
+    body: body === undefined ? undefined : JSON.stringify(body)});
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+const TABS = [['idea', 'Idea'], ['plan', 'Plan'], ['agentes', 'Agentes'], ['tests', 'Tests'],
+              ['codigo', 'Código'], ['ejecucion', 'Ejecución'], ['historial', 'Historial']];
+const STATUS = {nuevo: ['nuevo', ''], planificando: ['planificando…', 'run'], listo_para_construir: ['listo para construir', 'ok'],
+  construyendo: ['construyendo…', 'run'], completado: ['completado ✔', 'ok'], fallido: ['fallido', 'bad'],
+  detenido: ['detenido', 'bad'], error: ['error', 'bad']};
+let cur = null, S = null, tab = 'idea', logOff = -1, logText = '', events = [], lastEv = 0, wasRunning = false,
+    fileSel = null, evKind = '';
+
+async function loadProjects() {
+  const list = await api('/projects');
+  $('#plist').innerHTML = list.map(p => `<li data-s="${esc(p.slug)}" class="${p.slug === cur ? 'sel' : ''}">
+    <span>${esc(p.name)}</span><small>${esc((STATUS[p.status] || [p.status])[0])}</small></li>`).join('');
+  document.querySelectorAll('#plist li').forEach(li => li.onclick = () => selectProject(li.dataset.s));
+}
+async function selectProject(slug) {
+  cur = slug; logOff = -1; logText = ''; events = []; lastEv = 0; wasRunning = false; fileSel = null; tab = 'idea';
+  S = await api('/projects/' + slug);
+  await pollLog(); await pollHistory(); renderProject(); loadProjects();
+}
+$('#btn-new').onclick = async () => {
+  const name = prompt('Nombre del proyecto:'); if (!name) return;
+  try { const s = await api('/projects', 'POST', {name}); await loadProjects(); selectProject(s.slug); }
+  catch (e) { alert(e.message); }
+};
+
+function renderProject() {
+  if (!S) return;
+  $('#main').innerHTML = `<div class="bar"><h2>${esc(S.name)}</h2><span id="chip" class="chip"></span>
+    <span id="jobinfo" class="hint"></span>
+    <button id="b-process" class="primary">1. Procesar idea</button>
+    <button id="b-build" class="primary">2. Construir y corregir</button>
+    <button id="b-stop" class="danger">Detener</button></div>
+    <div class="tabs" role="tablist">${TABS.map(([k, l]) =>
+      `<button class="tab" role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div>
+    <div id="panel"></div>`;
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { tab = b.dataset.t; renderProject(); });
+  $('#b-process').onclick = async () => {
+    try { await saveIdea(true); S = await api(`/projects/${cur}/process`, 'POST'); renderHeader(); tab = 'ejecucion'; renderProject(); }
+    catch (e) { alert(e.message); }
+  };
+  $('#b-build').onclick = async () => {
+    try { S = await api(`/projects/${cur}/build`, 'POST'); tab = 'ejecucion'; renderProject(); } catch (e) { alert(e.message); }
+  };
+  $('#b-stop').onclick = () => api(`/projects/${cur}/stop`, 'POST');
+  renderHeader(); renderTab();
+}
+function renderHeader() {
+  if (!$('#chip')) return;
+  const [txt, cls] = STATUS[S.status] || [S.status, ''];
+  $('#chip').textContent = txt; $('#chip').className = 'chip ' + cls;
+  const j = S.job || {}, run = !!j.running;
+  $('#jobinfo').textContent = run ? `${j.kind === 'process' ? 'planificando' : 'etapa ' + (j.stage || '…') + ', intento ' + (j.attempt || 0) + (j.unit ? ' · ' + j.unit : '')}`
+    : (j.busy_elsewhere ? 'hay otro proyecto trabajando' : '');
+  $('#b-process').disabled = run || j.busy_elsewhere; $('#b-build').disabled = run || j.busy_elsewhere || !S.plan;
+  $('#b-stop').disabled = !run;
+}
+async function renderTab() {
+  const el = $('#panel'); if (!el) return;
+  ({idea: tIdea, plan: tPlan, agentes: tAgents, tests: () => tFiles(true), codigo: () => tFiles(false),
+    ejecucion: tRun, historial: tHist}[tab])(el);
+}
+
+async function saveIdea(silent) {
+  const ta = $('#idea'); if (!ta || ta.value === S.idea) return;
+  S = await api(`/projects/${cur}/idea`, 'PUT', {idea: ta.value});
+  if (!silent) $('#idea-msg').textContent = 'Guardado ✔';
+}
+function tIdea(el) {
+  el.innerHTML = `<p class="hint">Escribí qué querés construir, con el mayor detalle posible: qué hace, entradas y salidas,
+    restricciones, casos borde. Después tocá <b>Procesar idea</b>.</p>
+    <textarea id="idea" rows="14" placeholder="Ej.: una función slugify(texto) que ...">${esc(S.idea)}</textarea>
+    <div class="bar" style="margin-top:8px"><button id="idea-save">Guardar idea</button><span id="idea-msg" class="hint"></span></div>`;
+  $('#idea-save').onclick = () => saveIdea(false).catch(e => $('#idea-msg').textContent = e.message);
+}
+function tPlan(el) {
+  if (!S.plan) { el.innerHTML = '<p class="hint">Todavía no hay plan. Escribí la idea y tocá “Procesar idea”.</p>'; return; }
+  el.innerHTML = `<p class="hint">${esc(S.plan.summary)} — etapas: ${S.plan.stages.map(s => `<b>${esc(s.name)}</b> (${s.files.length} archivos)`).join(' → ')}.
+    Podés editar el plan (JSON) y guardarlo.</p>
+    <textarea id="plan" rows="22">${esc(JSON.stringify(S.plan, null, 2))}</textarea>
+    <div class="bar" style="margin-top:8px"><button id="plan-save">Guardar plan</button><span id="plan-msg" class="hint"></span></div>`;
+  $('#plan-save').onclick = async () => {
+    try { S = await api(`/projects/${cur}/plan`, 'PUT', {plan: JSON.parse($('#plan').value)}); $('#plan-msg').textContent = 'Guardado ✔'; }
+    catch (e) { $('#plan-msg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+}
+function tAgents(el) {
+  if (!S.agents.length) { el.innerHTML = '<p class="hint">Los agentes se crean al procesar la idea.</p>'; return; }
+  el.innerHTML = `<p class="hint">Cada agente es un prompt de sistema: base + reglas específicas de este proyecto. Editalos y guardá;
+    cada cambio queda en el Historial.</p>` + S.agents.map(a => `<details><summary><b>${esc(a.name)}</b>
+    <span class="badge">${esc(a.role)}</span></summary><div><textarea data-r="${esc(a.role)}" rows="16">${esc(a.prompt)}</textarea>
+    <div class="bar" style="margin-top:6px"><button data-save="${esc(a.role)}">Guardar prompt</button><span class="hint" data-msg="${esc(a.role)}"></span></div></div></details>`).join('');
+  el.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+    const role = b.dataset.save;
+    try { S = await api(`/projects/${cur}/agents/${role}`, 'PUT', {prompt: el.querySelector(`textarea[data-r="${role}"]`).value});
+      el.querySelector(`[data-msg="${role}"]`).textContent = 'Guardado ✔'; } catch (e) { alert(e.message); }
+  });
+}
+async function tFiles(tests) {
+  const el = $('#panel'), all = await api(`/projects/${cur}/files`);
+  const files = all.filter(f => f.is_test === tests);
+  if (!files.length) { el.innerHTML = `<p class="hint">Todavía no hay ${tests ? 'tests' : 'código'} generado.</p>`; return; }
+  if (!fileSel || !files.some(f => f.path === fileSel)) fileSel = files[0].path;
+  const data = await api(`/projects/${cur}/file?path=${encodeURIComponent(fileSel)}`);
+  el.innerHTML = `<p class="hint">${tests ? 'Los tests son la especificación: el reparador no los modifica (salvo errores de sintaxis). Si los editás, el cambio queda en el Historial.' : 'Código generado por los agentes. Podés editarlo a mano.'}</p>
+    <div class="split"><div class="flist">${files.map(f => `<button data-p="${esc(f.path)}" class="${f.path === fileSel ? 'sel' : ''}">${esc(f.path)}</button>`).join('')}</div>
+    <div><textarea id="fc" rows="24">${esc(data.content)}</textarea><div class="bar" style="margin-top:8px">
+    <button id="fsave">Guardar archivo</button><span id="fmsg" class="hint"></span></div></div></div>`;
+  el.querySelectorAll('.flist button').forEach(b => b.onclick = () => { fileSel = b.dataset.p; tFiles(tests); });
+  $('#fsave').onclick = async () => {
+    try { await api(`/projects/${cur}/file`, 'PUT', {path: fileSel, content: $('#fc').value}); $('#fmsg').textContent = 'Guardado ✔'; }
+    catch (e) { $('#fmsg').innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+}
+function tRun(el) {
+  el.innerHTML = `<p class="hint">Registro en vivo. Cada llamada al modelo, diagnóstico y reparación queda registrado también en el Historial.</p>
+    <pre id="log" style="max-height:62vh;min-height:260px">${esc(logText)}</pre>`;
+  const p = $('#log'); p.scrollTop = p.scrollHeight;
+}
+function diffHtml(d) {
+  return esc(d).split('\n').map(l => l.startsWith('+') && !l.startsWith('+++') ? `<span class="add">${l}</span>`
+    : l.startsWith('-') && !l.startsWith('---') ? `<span class="del">${l}</span>` : l).join('\n');
+}
+function evBody(e) {
+  const d = e.data || {};
+  if (d.diff) return `<pre>${diffHtml(d.diff)}</pre>${d.reason ? `<div class="hint">Motivo: ${esc(d.reason)}</div>` : ''}`;
+  if (e.kind === 'llm') return `<button data-call="${d.call}">Ver prompt y respuesta</button><div data-out="${d.call}"></div>`;
+  if (e.kind === 'diagnostico') return `<pre>${esc(JSON.stringify(d.diagnosis, null, 2))}</pre><div class="hint">Fragmento analizado:</div><pre>${esc(d.fragmento)}</pre>`;
+  if (e.kind === 'ejecucion') return `<pre>${esc(d.tail)}</pre><div class="hint">Log completo: runs/${esc(d.log_file)}</div>`;
+  if (e.kind === 'idea') return `<pre>${esc(d.idea)}</pre>`;
+  return `<pre>${esc(JSON.stringify(d, null, 2))}</pre>`;
+}
+function tHist(el) {
+  const kinds = [...new Set(events.map(e => e.kind))];
+  const list = events.filter(e => !evKind || e.kind === evKind).slice().reverse();
+  el.innerHTML = `<div class="bar"><span class="hint" style="flex:1">${events.length} eventos: ideas, planes, prompts, tests, cambios de código con su diff,
+    ejecuciones, diagnósticos, reparaciones y llamadas al modelo.</span>
+    <select id="evk" style="width:auto"><option value="">todos</option>${kinds.map(k => `<option ${k === evKind ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>` +
+    (list.map(e => `<details><summary><span class="badge">${esc(e.kind)}</span><span>${esc(e.title)}</span>
+      <span class="hint" style="margin-left:auto">${esc(e.ts.slice(11))} · ${esc(e.actor)}</span></summary><div>${evBody(e)}</div></details>`).join('') || '<p class="hint">Sin eventos.</p>');
+  $('#evk').onchange = ev => { evKind = ev.target.value; tHist(el); };
+  el.querySelectorAll('[data-call]').forEach(b => b.onclick = async () => {
+    const c = await api(`/projects/${cur}/llm/${b.dataset.call}`);
+    el.querySelector(`[data-out="${b.dataset.call}"]`).innerHTML = c.messages.map(m => `<div class="hint">${esc(m.role)}:</div><pre>${esc(m.content)}</pre>`).join('')
+      + `<div class="hint">respuesta:</div><pre>${esc(c.response)}</pre>`;
+  });
+}
+
+async function pollLog() {
+  const r = await api(`/projects/${cur}/log?offset=${logOff}`);
+  if (r.text) {
+    logText = (logOff < 0 ? '' : logText) + r.text; logText = logText.slice(-60000);
+    const p = $('#log'); if (p) { const near = p.scrollHeight - p.scrollTop - p.clientHeight < 60; p.textContent = logText; if (near) p.scrollTop = p.scrollHeight; }
+  }
+  logOff = r.offset;
+}
+async function pollHistory() {
+  const n = await api(`/projects/${cur}/history?since=${lastEv}`);
+  if (n.length) { events.push(...n); lastEv = n[n.length - 1].id; if (tab === 'historial' && !document.activeElement.closest?.('#panel details[open]')) tHist($('#panel')); }
+}
+async function tick() {
+  if (!cur) return;
+  try {
+    const st = await api('/projects/' + cur); const running = !!(st.job && st.job.running);
+    const finished = wasRunning && !running, changed = S && S.status !== st.status;
+    S = st; wasRunning = running; if (changed) loadProjects();
+    renderHeader(); await pollLog(); await pollHistory();
+    if (finished) { renderTab(); loadProjects(); }
+  } catch (e) { /* servidor ocupado o reiniciándose */ }
+}
+setInterval(tick, 1500);
+
+// -- ajustes ------------------------------------------------------------------------
+const FIELDS = [['base_url', 'URL de LM Studio'], ['model', 'Modelo (vacío = el cargado)'], ['context_tokens', 'Context Length (igual al de LM Studio)'],
+  ['max_tokens', 'Tokens máximos por respuesta'], ['temperature', 'Temperatura'], ['max_attempts_per_stage', 'Intentos por etapa'],
+  ['request_timeout', 'Tope total por llamada (s)'], ['unit_max_tokens', 'Tokens máximos por función'],
+  ['min_tps', 'Velocidad mínima (tokens/s) antes de cortar y reintentar'], ['speed_window', 'Ventana de velocidad (s)'],
+  ['idle_timeout', 'Espera máxima al primer token (s)'], ['abort_cooldown', 'Pausa tras cortar una generación (s)'], ['think_char_limit', 'Razonamiento máximo con /no_think (caracteres)'], ['segment_chars', 'Tamaño de fragmento de log (caracteres)'],
+  ['triage_max_segments', 'Fragmentos de log que analiza el modelo (máx.)']];
+const BOOLS = [['unit_mode', 'Escribir el código función por función (con mapa de dependencias)'], ['no_think', 'Agregar /no_think (modelos Qwen con thinking)'], ['use_venv', 'Un entorno virtual por proyecto']];
+$('#btn-settings').onclick = async () => {
+  const s = await api('/settings');
+  $('#set-fields').innerHTML = FIELDS.map(([k, l]) => `<label>${l}</label><input data-k="${k}" value="${esc(s[k])}">`).join('') +
+    BOOLS.map(([k, l]) => `<label><input type="checkbox" data-b="${k}" style="width:auto" ${s[k] ? 'checked' : ''}> ${l}</label>`).join('');
+  $('#set-msg').textContent = ''; $('#dlg').showModal();
+};
+$('#set-cancel').onclick = () => $('#dlg').close();
+$('#set-save').onclick = async () => {
+  const b = {}; document.querySelectorAll('#set-fields [data-k]').forEach(i => b[i.dataset.k] = i.value);
+  document.querySelectorAll('#set-fields [data-b]').forEach(i => b[i.dataset.b] = i.checked);
+  try { await api('/settings', 'PUT', b); $('#set-msg').textContent = 'Guardado ✔'; checkConn(); } catch (e) { $('#set-msg').textContent = e.message; }
+};
+$('#set-test').onclick = async () => {
+  const r = await api('/settings/test', 'POST'); $('#set-msg').textContent = r.ok ? 'Conectado. Modelos: ' + r.models.join(', ') : r.error;
+};
+async function checkConn() {
+  try { const r = await api('/settings/test', 'POST'); $('#conn').textContent = r.ok ? 'modelo: ' + (r.models[0] || 'ninguno cargado') : 'sin conexión';
+    $('#conn').className = 'chip ' + (r.ok && r.models.length ? 'ok' : 'bad'); } catch (e) { $('#conn').textContent = 'sin conexión'; }
+}
+checkConn(); loadProjects();
+</script>
+</body>
+</html>
